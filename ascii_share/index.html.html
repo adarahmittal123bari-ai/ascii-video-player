@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>C:\Windows\System32\cmd.exe — ASCII Video Player</title>
+  <!-- Tailwind CSS for clean, responsive terminal UI -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'Consolas', 'Courier New', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+</head>
+<body class="bg-zinc-950 text-zinc-100 h-[100dvh] w-full overflow-hidden flex flex-col font-sans select-none">
+
+  <!-- =========================================================
+       AUTHENTIC WINDOWS TERMINAL / CMD HEADER BAR
+       ========================================================= -->
+  <header class="flex items-center justify-between px-3 sm:px-4 py-2 bg-zinc-900 border-b border-zinc-800 shrink-0 gap-2">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <!-- Terminal Prompt Icon -->
+      <div class="w-6 h-6 rounded-md bg-zinc-950 border border-zinc-700 flex items-center justify-center font-mono text-[11px] font-bold text-emerald-400 shrink-0">
+        &gt;_
+      </div>
+      <div class="truncate font-mono text-xs sm:text-sm text-zinc-200">
+        <span class="hidden sm:inline text-zinc-500">C:\Windows\System32\cmd.exe — </span>
+        <span id="cmdTitleText" class="text-emerald-400">python ascii_video.py video.mp4 --color --hd</span>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 shrink-0">
+      <!-- Live Status & FPS Pill -->
+      <span id="fpsBadge" class="px-2 py-0.5 rounded-full bg-zinc-800 border border-zinc-700 font-mono text-[11px] text-zinc-300">
+        -- FPS
+      </span>
+      <!-- Decorative Window Dots (Desktop) -->
+      <div class="hidden sm:flex items-center gap-1.5 ml-1">
+        <span class="w-3 h-3 rounded-full bg-zinc-700"></span>
+        <span class="w-3 h-3 rounded-full bg-zinc-700"></span>
+        <span class="w-3 h-3 rounded-full bg-rose-500/80"></span>
+      </div>
+    </div>
+  </header>
+
+  <!-- =========================================================
+       MAIN ASCII TERMINAL CANVAS STAGE
+       ========================================================= -->
+  <main id="stageWrap" class="relative flex-1 w-full bg-black overflow-hidden flex items-center justify-center">
+    <!-- High-FPS Canvas Rendering of ASCII Characters -->
+    <canvas id="asciiCanvas" class="block w-full h-full"></canvas>
+
+    <!-- Hidden Source Video (auto-loads ./video.mp4 when deployed together) -->
+    <video id="sourceVideo" class="hidden" playsinline webkit-playsinline loop muted crossorigin="anonymous"></video>
+
+    <!-- Floating One-Tap Audio Unmute Banner (Browsers require 1 tap for sound) -->
+    <button
+      id="unmuteOverlayBtn"
+      class="hidden absolute bottom-5 left-1/2 -translate-x-1/2 z-20 px-5 py-2.5 rounded-full bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-zinc-950 font-bold text-sm shadow-lg shadow-emerald-500/30 transition flex items-center gap-2 cursor-pointer"
+    >
+      <span>🔊</span>
+      <span>Tap for Video Sound</span>
+    </button>
+
+    <!-- Subtle Demo Mode Info Pill (Only shown if video.mp4 isn't in the same folder) -->
+    <div
+      id="demoBadge"
+      class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-20 max-w-[92vw] px-3.5 py-1.5 rounded-full bg-zinc-900/90 border border-amber-500/50 text-amber-300 text-[11px] sm:text-xs font-medium text-center backdrop-blur-sm"
+    >
+      Demo Mode Active — Put <span class="font-mono text-white">video.mp4</span> next to this file or tap <span class="font-bold text-white">Load Video</span>
+    </div>
+
+    <!-- Custom Non-Blocking Toast Message Box (Never uses alert) -->
+    <div
+      id="toastBox"
+      class="pointer-events-none opacity-0 transition-opacity duration-300 absolute top-12 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-xl bg-zinc-900/95 border border-zinc-700 text-xs sm:text-sm font-semibold text-zinc-100 shadow-xl"
+    >
+      Ready
+    </div>
+  </main>
+
+  <!-- =========================================================
+       BOTTOM RESPONSIVE CONTROL BAR (TOUCH & DESKTOP FRIENDLY)
+       ========================================================= -->
+  <footer class="bg-zinc-900 border-t border-zinc-800 px-3 py-2.5 shrink-0">
+    <div class="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2">
+
+      <!-- Playback & Audio Group -->
+      <div class="flex items-center gap-1.5">
+        <button id="playPauseBtn" class="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 active:scale-95 border border-zinc-700 text-xs font-bold transition cursor-pointer">
+          ⏸ Pause
+        </button>
+        <button id="muteBtn" class="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 active:scale-95 border border-zinc-700 text-xs font-bold transition cursor-pointer">
+          🔇 Muted
+        </button>
+      </div>
+
+      <!-- Visual Style Switcher (Color / Matrix / Classic / HD) -->
+      <div class="flex items-center gap-1.5 flex-wrap">
+        <button data-mode="color" class="mode-btn px-3 py-2 rounded-xl bg-emerald-500/20 border border-emerald-400 text-emerald-300 text-xs font-bold transition cursor-pointer">
+          🎨 Color
+        </button>
+        <button data-mode="matrix" class="mode-btn px-3 py-2 rounded-xl bg-zinc-800 border border-zinc-700 text-zinc-300 text-xs font-bold transition cursor-pointer">
+          💚 Matrix
+        </button>
+        <button data-mode="bw" class="mode-btn px-3 py-2 rounded-xl bg-zinc-800 border border-zinc-700 text-zinc-300 text-xs font-bold transition cursor-pointer">
+          ⚪ CMD B&amp;W
+        </button>
+        <button id="hdBtn" class="px-3 py-2 rounded-xl bg-sky-500/20 border border-sky-400 text-sky-300 text-xs font-bold transition cursor-pointer">
+          ✨ HD
+        </button>
+      </div>
+
+      <!-- Resolution Detail Slider -->
+      <div class="flex items-center gap-2 bg-zinc-950/70 px-3 py-1.5 rounded-xl border border-zinc-800">
+        <label for="resSlider" class="text-[11px] font-semibold text-zinc-400 whitespace-nowrap">Detail</label>
+        <input id="resSlider" type="range" min="48" max="160" value="110" class="w-20 sm:w-28 accent-emerald-400 cursor-pointer" />
+        <span id="resVal" class="font-mono text-[11px] text-emerald-400 w-7 text-right">110</span>
+      </div>
+
+      <!-- Source Controls: Pick Any Local Video / Live Webcam / Fullscreen -->
+      <div class="flex items-center gap-1.5">
+        <label class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-bold transition cursor-pointer">
+          📂 Load Video
+          <input id="fileInput" type="file" accept="video/*" class="hidden" />
+        </label>
+        <button id="webcamBtn" class="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 active:scale-95 border border-zinc-700 text-xs font-bold transition cursor-pointer">
+          📷 Cam
+        </button>
+        <button id="fsBtn" class="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 active:scale-95 border border-zinc-700 text-xs font-bold transition cursor-pointer" title="Fullscreen">
+          ⛶
+        </button>
+      </div>
+
+    </div>
+  </footer>
+
+  <script>
+    (() => {
+      "use strict";
+
+      /* =========================================================
+         DOM ELEMENTS & CANVAS CONTEXTS
+         ========================================================= */
+      const stageWrap = document.getElementById("stageWrap");
+      const asciiCanvas = document.getElementById("asciiCanvas");
+      const ctx = asciiCanvas.getContext("2d", { alpha: false });
+      const sourceVideo = document.getElementById("sourceVideo");
+
+      // Offscreen sampling canvas used to downscale video frames to ASCII grid
+      const sampleCanvas = document.createElement("canvas");
+      const sampleCtx = sampleCanvas.getContext("2d", { willReadFrequently: true });
+
+      const cmdTitleText = document.getElementById("cmdTitleText");
+      const fpsBadge = document.getElementById("fpsBadge");
+      const unmuteOverlayBtn = document.getElementById("unmuteOverlayBtn");
+      const demoBadge = document.getElementById("demoBadge");
+      const toastBox = document.getElementById("toastBox");
+
+      const playPauseBtn = document.getElementById("playPauseBtn");
+      const muteBtn = document.getElementById("muteBtn");
+      const hdBtn = document.getElementById("hdBtn");
+      const resSlider = document.getElementById("resSlider");
+      const resVal = document.getElementById("resVal");
+      const fileInput = document.getElementById("fileInput");
+      const webcamBtn = document.getElementById("webcamBtn");
+      const fsBtn = document.getElementById("fsBtn");
+
+      /* =========================================================
+         CONFIGURATION & RUNTIME STATE
+         ========================================================= */
+      const RAMP_STD = " .:-=+*#%@";
+      const RAMP_HD = " .'`^\",:;Il!i><~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$";
+
+      const state = {
+        sourceType: "demo",       // "video" | "webcam" | "demo"
+        colorMode: "color",       // "color" | "matrix" | "bw"
+        hdMode: true,
+        paused: false,
+        targetCols: window.innerWidth < 640 ? 78 : 115,
+        webcamStream: null,
+        objectUrl: null,
+        demoTime: 0
+      };
+
+      // Sync initial slider with device-appropriate column count
+      resSlider.value = String(state.targetCols);
+      resVal.textContent = String(state.targetCols);
+
+      let toastTimer = null;
+      function showToast(msg) {
+        toastBox.textContent = msg;
+        toastBox.style.opacity = "1";
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toastBox.style.opacity = "0";
+        }, 2400);
+      }
+
+      /* =========================================================
+         RESPONSIVE CANVAS RESIZING
+         ========================================================= */
+      let viewW = 800;
+      let viewH = 450;
+
+      function resizeCanvas() {
+        const rect = stageWrap.getBoundingClientRect();
+        viewW = Math.max(100, Math.floor(rect.width));
+        viewH = Math.max(100, Math.floor(rect.height));
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        asciiCanvas.width = Math.floor(viewW * dpr);
+        asciiCanvas.height = Math.floor(viewH * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      window.addEventListener("resize", resizeCanvas);
+
+      /* =========================================================
+         VIDEO / WEBCAM / DEMO SOURCE MANAGEMENT
+         ========================================================= */
+      function stopWebcam() {
+        if (state.webcamStream) {
+          state.webcamStream.getTracks().forEach(t => t.stop());
+          state.webcamStream = null;
+        }
+        webcamBtn.classList.remove("border-emerald-400", "text-emerald-300", "bg-emerald-500/20");
+      }
+
+      function updateAudioUI() {
+        if (state.sourceType !== "video") {
+          muteBtn.textContent = "🔇 N/A";
+          unmuteOverlayBtn.classList.add("hidden");
+          return;
+        }
+        const isMuted = sourceVideo.muted;
+        muteBtn.textContent = isMuted ? "🔇 Muted" : "🔊 Sound ON";
+        if (isMuted && !state.paused) {
+          unmuteOverlayBtn.classList.remove("hidden");
+        } else {
+          unmuteOverlayBtn.classList.add("hidden");
+        }
+      }
+
+      function updateCommandTitle(filename) {
+        const flags = [
+          state.colorMode === "color" ? "--color" : (state.colorMode === "matrix" ? "--matrix" : "--bw"),
+          state.hdMode ? "--hd" : "",
+          "--loop"
+        ].filter(Boolean).join(" ");
+        cmdTitleText.textContent = `python ascii_video.py ${filename} ${flags}`;
+      }
+
+      let currentLabel = "video.mp4";
+
+      /**
+       * Automatically attempts to load "./video.mp4" from the same folder.
+       * When deployed to Netlify Drop / GitHub Pages with video.mp4, anyone opening
+       * the link immediately sees the ASCII video playing!
+       */
+      function tryAutoLoadDefaultVideo() {
+        sourceVideo.src = "./video.mp4";
+        sourceVideo.muted = true;
+        sourceVideo.loop = true;
+
+        const onCanPlay = () => {
+          cleanup();
+          state.sourceType = "video";
+          currentLabel = "video.mp4";
+          demoBadge.classList.add("hidden");
+          updateCommandTitle(currentLabel);
+          sourceVideo.play().then(() => {
+            updateAudioUI();
+          }).catch(() => {
+            unmuteOverlayBtn.classList.remove("hidden");
+          });
+        };
+
+        const onError = () => {
+          cleanup();
+          // Graceful fallback to live procedural ASCII demo if video.mp4 isn't alongside HTML yet
+          state.sourceType = "demo";
+          currentLabel = "demo_shader.mp4";
+          demoBadge.classList.remove("hidden");
+          updateCommandTitle(currentLabel);
+          updateAudioUI();
+        };
+
+        const cleanup = () => {
+          sourceVideo.removeEventListener("canplay", onCanPlay);
+          sourceVideo.removeEventListener("error", onError);
+        };
+
+        sourceVideo.addEventListener("canplay", onCanPlay);
+        sourceVideo.addEventListener("error", onError);
+        sourceVideo.load();
+      }
+
+      /* =========================================================
+         BUILT-IN PROCEDURAL DEMO ANIMATION (FALLBACK PREVIEW)
+         Draws a glowing animated plasma + orbiting 3D-style ring
+         onto the sampling canvas so preview always looks awesome!
+         ========================================================= */
+      function drawDemoFrame(cols, rows, t) {
+        sampleCtx.fillStyle = "#000000";
+        sampleCtx.fillRect(0, 0, cols, rows);
+
+        // Moving colorful radial energy orbs
+        const orbs = [
+          { x: cols * (0.5 + 0.28 * Math.cos(t * 1.1)), y: rows * (0.5 + 0.26 * Math.sin(t * 1.4)), r: Math.min(cols, rows) * 0.42, c1: "#22d3ee", c2: "rgba(34,211,238,0)" },
+          { x: cols * (0.5 + 0.3 * Math.sin(t * 0.9)),  y: rows * (0.5 + 0.28 * Math.cos(t * 1.2)), r: Math.min(cols, rows) * 0.40, c1: "#f43f5e", c2: "rgba(244,63,94,0)" },
+          { x: cols * (0.5 + 0.2 * Math.cos(t * 1.7)),  y: rows * (0.5 - 0.22 * Math.sin(t * 0.8)), r: Math.min(cols, rows) * 0.35, c1: "#a855f7", c2: "rgba(168,85,247,0)" }
+        ];
+
+        sampleCtx.globalCompositeOperation = "lighter";
+        for (const o of orbs) {
+          const grad = sampleCtx.createRadialGradient(o.x, o.y, 1, o.x, o.y, o.r);
+          grad.addColorStop(0, "#ffffff");
+          grad.addColorStop(0.35, o.c1);
+          grad.addColorStop(1, o.c2);
+          sampleCtx.fillStyle = grad;
+          sampleCtx.beginPath();
+          sampleCtx.arc(o.x, o.y, o.r, 0, Math.PI * 2);
+          sampleCtx.fill();
+        }
+        sampleCtx.globalCompositeOperation = "source-over";
+
+        // Crisp pulsing wave rings in center
+        sampleCtx.strokeStyle = "#fde047";
+        sampleCtx.lineWidth = Math.max(1.2, cols * 0.015);
+        for (let i = 0; i < 3; i++) {
+          const phase = ((t * 0.65 + i / 3) % 1);
+          const rx = phase * cols * 0.42;
+          const ry = phase * rows * 0.42;
+          sampleCtx.globalAlpha = 1 - phase;
+          sampleCtx.beginPath();
+          sampleCtx.ellipse(cols / 2, rows / 2, rx, ry, t * 0.3, 0, Math.PI * 2);
+          sampleCtx.stroke();
+        }
+        sampleCtx.globalAlpha = 1;
+      }
+
+      /* =========================================================
+         HIGH-FPS ASCII RENDERER ON 2D CANVAS
+         ========================================================= */
+      let fpsFrames = 0;
+      let fpsLastCheck = performance.now();
+      let lastFrameTime = performance.now();
+
+      function renderFrame(now) {
+        const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+        lastFrameTime = now;
+
+        // Track live FPS display
+        fpsFrames++;
+        if (now - fpsLastCheck >= 500) {
+          const fps = Math.round((fpsFrames * 1000) / (now - fpsLastCheck));
+          fpsBadge.textContent = `${fps} FPS`;
+          fpsFrames = 0;
+          fpsLastCheck = now;
+        }
+
+        if (!state.paused) {
+          state.demoTime += dt;
+
+          // Determine natural source aspect ratio
+          let srcW = 16;
+          let srcH = 9;
+          const videoReady =
+            (state.sourceType === "video" || state.sourceType === "webcam") &&
+            sourceVideo.readyState >= 2 &&
+            sourceVideo.videoWidth > 0;
+
+          if (videoReady) {
+            srcW = sourceVideo.videoWidth;
+            srcH = sourceVideo.videoHeight;
+          }
+
+          // Character cell geometry (monospace glyphs are ~1.85x taller than wide)
+          const charAspect = 1.85;
+          const cols = state.targetCols;
+          const rows = Math.max(12, Math.round(cols * (srcH / srcW) / charAspect));
+
+          if (sampleCanvas.width !== cols || sampleCanvas.height !== rows) {
+            sampleCanvas.width = cols;
+            sampleCanvas.height = rows;
+          }
+
+          // Sample current frame into tiny offscreen grid
+          if (videoReady) {
+            if (state.sourceType === "webcam") {
+              // Mirror webcam naturally
+              sampleCtx.save();
+              sampleCtx.scale(-1, 1);
+              sampleCtx.drawImage(sourceVideo, -cols, 0, cols, rows);
+              sampleCtx.restore();
+            } else {
+              sampleCtx.drawImage(sourceVideo, 0, 0, cols, rows);
+            }
+          } else {
+            drawDemoFrame(cols, rows, state.demoTime);
+          }
+
+          let pixels;
+          try {
+            pixels = sampleCtx.getImageData(0, 0, cols, rows).data;
+          } catch (err) {
+            // Fallback gracefully if CORS taints an external video
+            requestAnimationFrame(renderFrame);
+            return;
+          }
+
+          // Fit ASCII grid cleanly inside viewport while preserving exact aspect ratio
+          const maxCellW = viewW / cols;
+          const maxCellH = viewH / rows;
+          let cellW = Math.min(maxCellW, maxCellH / charAspect);
+          let cellH = cellW * charAspect;
+
+          const drawW = cols * cellW;
+          const drawH = rows * cellH;
+          const offsetX = Math.floor((viewW - drawW) / 2);
+          const offsetY = Math.floor((viewH - drawH) / 2);
+
+          // Pure black CMD background
+          ctx.fillStyle = "#000000";
+          ctx.fillRect(0, 0, viewW, viewH);
+
+          const fontSize = Math.max(5, cellH * 0.96);
+          ctx.font = `700 ${fontSize.toFixed(1)}px "JetBrains Mono", Consolas, monospace`;
+          ctx.textBaseline = "top";
+          ctx.textAlign = "left";
+
+          const ramp = state.hdMode ? RAMP_HD : RAMP_STD;
+          const rampMax = ramp.length - 1;
+          const mode = state.colorMode;
+
+          if (mode === "bw") {
+            ctx.fillStyle = "#e4e4e7";
+          }
+
+          // Draw ASCII characters row by row
+          for (let y = 0; y < rows; y++) {
+            const py = offsetY + y * cellH;
+            const rowOffset = y * cols * 4;
+
+            if (mode === "bw") {
+              // Super-fast single fillText per row in Classic B&W CMD mode
+              let line = "";
+              for (let x = 0; x < cols; x++) {
+                const i = rowOffset + x * 4;
+                const lum = (pixels[i] * 77 + pixels[i + 1] * 150 + pixels[i + 2] * 29) >> 8;
+                line += ramp[(lum * rampMax) >> 8];
+              }
+              ctx.fillText(line, offsetX, py);
+            } else {
+              for (let x = 0; x < cols; x++) {
+                const i = rowOffset + x * 4;
+                const r = pixels[i];
+                const g = pixels[i + 1];
+                const b = pixels[i + 2];
+                const lum = (r * 77 + g * 150 + b * 29) >> 8;
+                const ch = ramp[(lum * rampMax) >> 8];
+
+                if (ch === " ") continue; // Skip dark background spaces for high FPS
+
+                if (mode === "color") {
+                  // Slight brightness boost so colors shine vividly on pure black CMD screen
+                  const br = Math.min(255, (r * 1.15) | 0);
+                  const bg = Math.min(255, (g * 1.15) | 0);
+                  const bb = Math.min(255, (b * 1.15) | 0);
+                  ctx.fillStyle = `rgb(${br},${bg},${bb})`;
+                } else {
+                  // Hacker Matrix Green mode
+                  const mg = Math.min(255, Math.floor(lum * 1.2 + 35));
+                  const mb = Math.floor(lum * 0.22);
+                  ctx.fillStyle = `rgb(0,${mg},${mb})`;
+                }
+                ctx.fillText(ch, offsetX + x * cellW, py);
+              }
+            }
+          }
+        }
+
+        requestAnimationFrame(renderFrame);
+      }
+
+      /* =========================================================
+         UI INTERACTIONS (TOUCH + CLICK)
+         ========================================================= */
+      playPauseBtn.addEventListener("click", () => {
+        state.paused = !state.paused;
+        if (state.sourceType === "video") {
+          if (state.paused) sourceVideo.pause();
+          else sourceVideo.play().catch(() => {});
+        }
+        playPauseBtn.textContent = state.paused ? "▶ Play" : "⏸ Pause";
+        updateAudioUI();
+      });
+
+      function toggleSound() {
+        if (state.sourceType !== "video") {
+          showToast("Load a video file to hear audio!");
+          return;
+        }
+        sourceVideo.muted = !sourceVideo.muted;
+        if (sourceVideo.paused) {
+          state.paused = false;
+          playPauseBtn.textContent = "⏸ Pause";
+          sourceVideo.play().catch(() => {});
+        }
+        updateAudioUI();
+        showToast(sourceVideo.muted ? "Sound Muted" : "Sound Enabled 🔊");
+      }
+
+      muteBtn.addEventListener("click", toggleSound);
+      unmuteOverlayBtn.addEventListener("click", () => {
+        sourceVideo.muted = false;
+        state.paused = false;
+        playPauseBtn.textContent = "⏸ Pause";
+        sourceVideo.play().catch(() => {});
+        updateAudioUI();
+        showToast("Playing with Sound 🔊");
+      });
+
+      // Visual Style Buttons
+      document.querySelectorAll(".mode-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.colorMode = btn.dataset.mode;
+          document.querySelectorAll(".mode-btn").forEach(b => {
+            const active = b.dataset.mode === state.colorMode;
+            b.className = active
+              ? "mode-btn px-3 py-2 rounded-xl bg-emerald-500/20 border border-emerald-400 text-emerald-300 text-xs font-bold transition cursor-pointer"
+              : "mode-btn px-3 py-2 rounded-xl bg-zinc-800 border border-zinc-700 text-zinc-300 text-xs font-bold transition cursor-pointer";
+          });
+          updateCommandTitle(currentLabel);
+        });
+      });
+
+      // HD Ramp Toggle
+      hdBtn.addEventListener("click", () => {
+        state.hdMode = !state.hdMode;
+        hdBtn.className = state.hdMode
+          ? "px-3 py-2 rounded-xl bg-sky-500/20 border border-sky-400 text-sky-300 text-xs font-bold transition cursor-pointer"
+          : "px-3 py-2 rounded-xl bg-zinc-800 border border-zinc-700 text-zinc-400 text-xs font-bold transition cursor-pointer";
+        updateCommandTitle(currentLabel);
+      });
+
+      // Detail Resolution Slider
+      resSlider.addEventListener("input", () => {
+        state.targetCols = parseInt(resSlider.value, 10);
+        resVal.textContent = String(state.targetCols);
+      });
+
+      // Local Video File Picker
+      fileInput.addEventListener("change", (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        try {
+          stopWebcam();
+          if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
+          state.objectUrl = URL.createObjectURL(file);
+          sourceVideo.srcObject = null;
+          sourceVideo.src = state.objectUrl;
+          sourceVideo.muted = false;
+          sourceVideo.loop = true;
+          state.sourceType = "video";
+          state.paused = false;
+          playPauseBtn.textContent = "⏸ Pause";
+          demoBadge.classList.add("hidden");
+          currentLabel = file.name;
+          updateCommandTitle(currentLabel);
+          sourceVideo.play().then(() => {
+            updateAudioUI();
+            showToast(`Playing: ${file.name}`);
+          }).catch(() => {
+            sourceVideo.muted = true;
+            sourceVideo.play().catch(() => {});
+            updateAudioUI();
+          });
+        } catch (err) {
+          showToast("Could not load that video file.");
+        }
+      });
+
+      // Live Webcam Mode
+      webcamBtn.addEventListener("click", async () => {
+        if (state.sourceType === "webcam") {
+          stopWebcam();
+          tryAutoLoadDefaultVideo();
+          showToast("Webcam Stopped");
+          return;
+        }
+        try {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            showToast("Webcam not supported in this browser.");
+            return;
+          }
+          const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+          state.webcamStream = stream;
+          sourceVideo.src = "";
+          sourceVideo.srcObject = stream;
+          sourceVideo.muted = true;
+          await sourceVideo.play();
+          state.sourceType = "webcam";
+          state.paused = false;
+          playPauseBtn.textContent = "⏸ Pause";
+          demoBadge.classList.add("hidden");
+          currentLabel = "webcam";
+          updateCommandTitle(currentLabel);
+          webcamBtn.classList.add("border-emerald-400", "text-emerald-300", "bg-emerald-500/20");
+          updateAudioUI();
+          showToast("Live Webcam ASCII Active 📷");
+        } catch (err) {
+          showToast("Camera permission denied or unavailable.");
+        }
+      });
+
+      // Fullscreen Button
+      fsBtn.addEventListener("click", () => {
+        try {
+          if (!document.fullscreenElement) {
+            document.documentElement.requestFullscreen?.().catch(() => {});
+          } else {
+            document.exitFullscreen?.().catch(() => {});
+          }
+        } catch (_) {}
+      });
+
+      /* =========================================================
+         STARTUP ON WINDOW LOAD
+         ========================================================= */
+      window.onload = () => {
+        resizeCanvas();
+        tryAutoLoadDefaultVideo();
+        requestAnimationFrame(renderFrame);
+      };
+    })();
+  </script>
+</body>
+</html>
